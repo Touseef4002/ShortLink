@@ -98,7 +98,7 @@ app.get('/health', (req, res) => {
     })
 })
 
-app.get(/^\/[a-zA-Z0-9_-]{6,12}$/, redirectLink);
+app.get(/^\/(?<shortCode>[a-zA-Z0-9_-]{3,20})$/, redirectLink);
 
 app.use((req, res, next) => {
     logger.warn('Route not found', {
