@@ -2,7 +2,7 @@ const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Link = require('../models/Link');
-const { createLink } = require('../controllers/linkController');
+const { createLink, redirectLink } = require('../controllers/linkController');
 
 const user = { _id: new mongoose.Types.ObjectId() };
 
@@ -28,4 +28,20 @@ test('generated links omit the unique alias field', async () => {
         assert.equal(res.statusCode, 201);
     }
     assert.equal(await Link.countDocuments({ userId: user._id, customAlias: { $exists: false } }), 2);
+});
+
+test('concurrent redirects each count one click', async (t) => {
+    const Analytics = require('../models/Analytics');
+    t.mock.method(Analytics, 'create', async () => {});
+    const link = await Link.create({
+        userId: user._id, shortCode: 'parallel', originalUrl: 'https://example.org'
+    });
+    const req = {
+        params: { shortCode: link.shortCode },
+        headers: {},
+        connection: { remoteAddress: '127.0.0.1' }
+    };
+    const res = { redirect(url) { assert.equal(url, link.originalUrl); } };
+    await Promise.all([redirectLink(req, res), redirectLink(req, res)]);
+    assert.equal((await Link.findById(link._id)).clicks, 2);
 });

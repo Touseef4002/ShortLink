@@ -67,7 +67,7 @@ linkSchema.methods.isExpired = function() {
 };
 
 linkSchema.methods.incrementClicks = async function() {
-  this.clicks += 1;
+  this.$inc('clicks', 1);
   return await this.save();
 };
 
