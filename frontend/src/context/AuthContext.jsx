@@ -1,5 +1,6 @@
 import { createContext, useState, useContext, useEffect } from 'react';
 import { authAPI } from '../services/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 const AuthContext = createContext();
 
@@ -12,6 +13,7 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }) => {
+    const queryClient = useQueryClient();
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -66,6 +68,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logout = () => {
+        queryClient.clear();
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);

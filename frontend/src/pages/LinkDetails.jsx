@@ -1,6 +1,7 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { linksAPI, analyticsAPI } from '../services/api';
 import {
     ArrowLeft, Link2, ExternalLink, Copy, CheckCircle,
@@ -16,18 +17,19 @@ import {
 const COLORS = ['#DC2626', '#0A0A0A', '#6B6B6B', '#A0A0A0', '#D0D0CB', '#E5E5E0'];
 
 export default function LinkDetails() {
+    const { user } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
     const { toggleTheme, isDark } = useTheme();
     const [copySuccess, setCopySuccess] = useState(false);
 
     const { data: link, isLoading: linkLoading } = useQuery({
-        queryKey: ['link', id],
+        queryKey: ['link', user._id, id],
         queryFn: async () => (await linksAPI.getById(id)).data.data,
     });
 
     const { data: analytics, isLoading: analyticsLoading } = useQuery({
-        queryKey: ['analytics', id],
+        queryKey: ['analytics', user._id, id],
         queryFn: async () => (await analyticsAPI.getSummary(id)).data.data,
         enabled: !!link,
     });

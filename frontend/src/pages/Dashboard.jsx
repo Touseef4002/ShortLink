@@ -45,12 +45,12 @@ export default function Dashboard() {
     };
 
     const { data: stats, isLoading: statsLoading } = useQuery({
-        queryKey: ['dashboardStats'],
+        queryKey: ['dashboardStats', user._id],
         queryFn: async () => (await analyticsAPI.getDashboardStats()).data.data,
     });
 
     const { data: links, isLoading } = useQuery({
-        queryKey: ['links'],
+        queryKey: ['links', user._id],
         queryFn: async () => (await linksAPI.getAll()).data.data,
     });
 
