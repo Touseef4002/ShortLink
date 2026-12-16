@@ -102,12 +102,14 @@ const sendPasswordResetEmail = async (email, resetToken, username) => {
                 ]
             });
 
-        console.log('✅ Password reset email sent successfully:', request.body);
-        return { success: true, messageId: request.body.Messages[0].To[0].MessageID };
+        const message = request.body.Messages[0];
+        if (message.Status !== 'success') {
+            return { success: false, error: message.Errors?.[0]?.ErrorCode || 'Mailjet rejected the message' };
+        }
+        return { success: true, messageId: message.To[0].MessageID };
     }
     catch (error) {
-        console.error('❌ Error sending password reset email:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: error.statusCode || error.code || error.message };
     }
 };
 

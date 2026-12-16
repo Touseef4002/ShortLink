@@ -2,6 +2,7 @@ const User = require('../models/User');
 const { generateToken } = require('../middleware/auth');
 const crypto = require('crypto');
 const { sendPasswordResetEmail } = require('../utils/email');
+const logger = require('../utils/logger');
 
 const register = async (req, res) => {
     try {
@@ -16,12 +17,9 @@ const register = async (req, res) => {
 
         const user = await User.create({ name, email, password });
 
-        user.isEmailVerified = true;
-        await user.save();
-
         res.status(201).json({
             success: true,
-            message: 'Registration successful! Please check your email to verify your account.',
+            message: 'Account created.',
             data: {
                 _id: user._id,
                 name: user.name,
@@ -160,24 +158,21 @@ const forgotPassword = async (req, res) => {
         const { email } = req.body;
 
         const user = await User.findOne({ email });
-        if (!user) {
-            // Don't reveal if user exists - security best practice
-            return res.status(200).json({
-                success: true,
-                message: 'If that email exists, a password reset link has been sent.'
-            });
+        if (user) {
+            const resetToken = user.generatePasswordResetToken();
+            await user.save({ validateBeforeSave: false });
+            const delivery = await sendPasswordResetEmail(user.email, resetToken, user.name);
+            if (!delivery.success) {
+                logger.error('Password reset email delivery failed', {
+                    userId: user._id,
+                    reason: delivery.error
+                });
+            }
         }
-
-        // Generate reset token
-        const resetToken = user.generatePasswordResetToken();
-        await user.save({ validateBeforeSave: false });
-
-        // Send email
-        await sendPasswordResetEmail(email, resetToken, user.name);
 
         res.status(200).json({
             success: true,
-            message: 'If that email exists, a password reset link has been sent.'
+            message: 'If your email is registered, check your inbox for a reset link.'
         });
     }
     catch (error) {

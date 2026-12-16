@@ -43,7 +43,6 @@ export default function ForgotPassword() {
                 <div className="w-full max-w-sm">
                     <div className="text-center mb-8">
                         <h1 className="font-display text-h3 italic text-ink dark:text-dk-text">Reset password</h1>
-                        <p className="mt-2 text-base text-ink-secondary dark:text-dk-secondary">We'll send you a reset link</p>
                     </div>
 
                     <div className="card !p-6">
@@ -54,7 +53,7 @@ export default function ForgotPassword() {
                                 </div>
                                 <h3 className="text-sm font-semibold text-ink dark:text-dk-text mb-1 font-sans">Check your email</h3>
                                 <p className="text-sm text-ink-secondary dark:text-dk-secondary mb-5">
-                                    Reset link sent to <strong className="text-ink dark:text-dk-text">{email}</strong>
+                                    If <strong className="text-ink dark:text-dk-text">{email}</strong> is registered, look for a reset link in your inbox or spam folder.
                                 </p>
                                 <Link to="/login" className="btn-primary text-sm"><ArrowLeft className="w-3.5 h-3.5" />Back to login</Link>
                             </div>
