@@ -41,7 +41,7 @@ A modern, full-stack URL shortener built with the MERN stack. Create short, shar
 - **JWT** - Authentication
 - **Joi** - Validation
 - **Winston** - Logging
-- **Nodemailer** - Email service
+- **Mailjet** - Password reset emails
 
 ### DevOps
 - **Vercel** - Frontend hosting
@@ -51,8 +51,8 @@ A modern, full-stack URL shortener built with the MERN stack. Create short, shar
 
 ## 📋 Prerequisites
 
-- Node.js 18+ and npm
-- MongoDB Atlas account (free tier works)
+- Node.js 22.12+ and npm
+- Local MongoDB or a MongoDB Atlas account
 - Git
 
 ## 🔧 Installation
@@ -60,8 +60,8 @@ A modern, full-stack URL shortener built with the MERN stack. Create short, shar
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/shortlink.git
-cd shortlink
+git clone https://github.com/Touseef4002/ShortLink.git
+cd ShortLink
 ```
 
 ### 2. Backend Setup
@@ -71,7 +71,7 @@ cd backend
 npm install
 ```
 
-Create `backend/.env`:
+Copy `backend/.env.example` to `backend/.env` and configure these values. Password recovery requires both Mailjet keys and a verified sender address.
 
 ```env
 # Server
@@ -89,9 +89,9 @@ BASE_URL=http://localhost:5000
 FRONTEND_URL=http://localhost:5173
 
 # Email (Optional - for password reset)
-MAILJET_API_KEY=your_mailjet_api_key
-MAILJET_SECRET_KEY=your_mailjet_secret_key
-SMTP_FROM=source_email
+MAILJET_API_KEY=
+MAILJET_SECRET_KEY=
+SMTP_FROM=
 
 # Logging
 LOG_LEVEL=info
@@ -106,6 +106,8 @@ npm run dev
 Backend runs on `http://localhost:5000`
 
 ### 3. Frontend Setup
+
+Open a second terminal in the repository root.
 
 ```bash
 cd frontend

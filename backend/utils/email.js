@@ -1,10 +1,8 @@
-const mailjet = require('node-mailjet').apiConnect(
-    process.env.MAILJET_API_KEY,
-    process.env.MAILJET_SECRET_KEY
-);
+const Mailjet = require('node-mailjet');
 
 const sendPasswordResetEmail = async (email, resetToken, username) => {
     try {
+        const mailjet = Mailjet.apiConnect(process.env.MAILJET_API_KEY, process.env.MAILJET_SECRET_KEY);
         const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
 
         const request = await mailjet
