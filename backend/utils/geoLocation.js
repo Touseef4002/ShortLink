@@ -36,12 +36,10 @@ const parseDeviceInfo = (userAgent) => {
     const parser = new UAParser(userAgent);
     const result = parser.getResult();
 
-    let deviceType = 'Unknown';
-    if(result.device.type) deviceType = result.device.type.toLowerCase();
-    else if (result.os.name) deviceType = 'desktop';
+    const deviceType = result.device.type?.toLowerCase() || (result.os.name ? 'desktop' : 'unknown');
 
     return{
-        device: deviceType,
+        device: ['mobile', 'tablet', 'desktop'].includes(deviceType) ? deviceType : 'unknown',
         os: result.os.name || 'Unknown',
         browser: result.browser.name || 'Unknown'
     }
