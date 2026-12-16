@@ -48,7 +48,7 @@ const createLink = async(req, res) => {
         const link = await Link.create({
             originalUrl: formattedUrl,
             shortCode,
-            customAlias: customAlias || null,
+            customAlias,
             userId: req.user._id,
             title: title || '',
             expiresAt: expiresAt || null
