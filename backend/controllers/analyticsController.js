@@ -57,25 +57,36 @@ const getAnalyticsSummary = async (req, res) => {
             });
         }
 
-        const allAnalytics = await Analytics.find({linkId});
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 30);
 
-        const summary = {
-            totalClicks: allAnalytics.length,
-
-            byCountry: groupBy(allAnalytics, 'country'),
-
-            byDevice: groupBy(allAnalytics, 'device'),
-
-            byBrowser: groupBy(allAnalytics, 'browser'),
-            
-            byOs: groupBy(allAnalytics, 'os'),
-            
-            byReferrer: groupBy(allAnalytics, 'referrer'),
-
-            recentClicks : getRecentClicks(allAnalytics, 30),
-
-            uniqueVisitors: countUnique(allAnalytics, 'ipHash')
-        };
+        const [summary] = await Analytics.aggregate([
+            { $match: { linkId: link._id } },
+            { $facet: {
+                totalClicks: [{ $count: 'count' }],
+                byCountry: countsBy('$country'),
+                byDevice: countsBy('$device'),
+                byBrowser: countsBy('$browser'),
+                byOs: countsBy('$os'),
+                byReferrer: countsBy('$referrer'),
+                uniqueVisitors: [
+                    { $match: { ipHash: { $nin: [null, ''], $exists: true } } },
+                    { $group: { _id: '$ipHash' } },
+                    { $count: 'count' }
+                ],
+                recentClicks: [
+                    { $match: { timestamp: { $gte: cutoff } } },
+                    { $group: {
+                        _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
+                        count: { $sum: 1 }
+                    } },
+                    { $sort: { _id: 1 } },
+                    { $project: { _id: 0, date: '$_id', count: 1 } }
+                ]
+            } }
+        ]);
+        summary.totalClicks = summary.totalClicks[0]?.count ?? 0;
+        summary.uniqueVisitors = summary.uniqueVisitors[0]?.count ?? 0;
 
         res.status(200).json({
             success: true,
@@ -136,45 +147,14 @@ const getDashboardStats = async (req, res) => {
     }
 }
 
-const groupBy = (array, field) => {
-    const grouped = {};
-
-    array.forEach(item => {
-        const key = item[field] || 'Unknown';
-        grouped[key] = (grouped[key] || 0) + 1;
-    });
-
-    return Object.entries(grouped)
-           .map(([name, count]) => ({name, count}))
-           .sort((a, b) => b.count - a.count);
-}
-
-const getRecentClicks = (array, days) => {
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - days);
-
-    const recentClicks = array.filter(item => new  Date(item.timestamp) >= cutoffDate);
-
-    const byDate = {};
-    recentClicks.forEach(item => {
-        const date = new Date(item.timestamp).toISOString().split('T')[0];
-        byDate[date] = (byDate[date] || 0) + 1;
-    })
-
-    return Object.entries(byDate)
-           .map(([date, count]) => ({date, count}))
-           .sort((a, b) => new Date(a.date) - new Date(b.date));
-}
-
-const countUnique = (array, field) => {
-    const unique = new Set();
-    array.forEach(item => {
-        if(item[field]){
-            unique.add(item[field]);
-        }
-    });
-    return unique.size;
-}
+const countsBy = (field) => [
+    { $group: {
+        _id: { $cond: [{ $eq: [field, ''] }, 'Unknown', { $ifNull: [field, 'Unknown'] }] },
+        count: { $sum: 1 }
+    } },
+    { $sort: { count: -1, _id: 1 } },
+    { $project: { _id: 0, name: '$_id', count: 1 } }
+];
 
 module.exports = {
     getLinkAnalytics,
