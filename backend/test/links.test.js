@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Link = require('../models/Link');
 const Analytics = require('../models/Analytics');
-const { getAnalyticsSummary } = require('../controllers/analyticsController');
-const { redirectLink } = require('../controllers/linkController');
+const { getAnalyticsSummary, getDashboardStats } = require('../controllers/analyticsController');
+const { getAllLinks, redirectLink } = require('../controllers/linkController');
 
 const user = { _id: new mongoose.Types.ObjectId() };
 
@@ -55,6 +55,41 @@ test('registered users can create and follow generated and custom links', async 
     assert.equal(await Link.countDocuments({ userId: account._id, customAlias: { $exists: false } }), 2);
     const missing = await fetch(base + '/missing-link', { redirect: 'manual' });
     assert.equal(missing.status, 404);
+});
+
+test('page boundaries, search, filters and totals are scoped to the owner', async () => {
+    const owner = { _id: new mongoose.Types.ObjectId() };
+    await Link.insertMany(Array.from({ length: 11 }, (_, i) => ({
+        userId: owner._id,
+        shortCode: 'item-' + i,
+        originalUrl: 'https://example.com/' + i,
+        title: i === 0 ? 'Older [link]' : 'Other',
+        createdAt: new Date(Date.now() - (10 - i) * 86400000),
+        clicks: i === 0 ? 12 : 0
+    })));
+    const res = {
+        status(code) { this.code = code; return this; },
+        json(body) { this.body = body; }
+    };
+    const list = async (query) => {
+        await getAllLinks({ user: owner, query }, res);
+        return res.body;
+    };
+    const first = await list({ page: '1' });
+    assert.equal(first.count, 10);
+    assert.equal(first.pages, 2);
+    assert.equal(first.total, 11);
+    assert.equal((await list({ page: '2' })).data[0].shortCode, 'item-0');
+    assert.equal((await list({ page: '1', search: '[LINK]' })).total, 1);
+    assert.equal((await list({ page: '1', filter: 'most-clicked' })).total, 1);
+    assert.equal((await list({ page: '1', order: 'asc' })).data[0].shortCode, 'item-0');
+    assert.equal((await list({})).count, 11);
+    await list({ page: '0' });
+    assert.equal(res.code, 400);
+    await getDashboardStats({ user: owner }, res);
+    assert.equal(res.body.data.totalLinks, 11);
+    assert.equal(res.body.data.totalClicks, 12);
+    assert.equal(res.body.data.mostPopularLink.shortCode, 'item-0');
 });
 
 test('concurrent redirects each count one click', async (t) => {

@@ -1,4 +1,5 @@
 const Link = require('../models/Link');
+const { schemas } = require('../utils/validation');
 const {generateShortCode} = require('../utils/generateShortCode');
 const {validateCustomAlias} = require('../utils/generateShortCode');
 const {getLocationFromIP, parseDeviceInfo, extractReferrerDomain, hashIP} = require('../utils/geoLocation')
@@ -70,11 +71,31 @@ const createLink = async(req, res) => {
 
 const getAllLinks = async(req, res) => {
     try{
-        const links = await Link.find({userId: req.user._id}).sort({createdAt: -1});
+        const { value, error } = schemas.listLinks.validate(req.query);
+        if (error) return res.status(400).json({ success: false, message: error.message });
+
+        const { page, search, filter, order } = value;
+        const criteria = { userId: req.user._id };
+        if (search) {
+            const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            criteria.$or = [{ title: pattern }, { originalUrl: pattern }, { shortCode: pattern }];
+        }
+        if (filter === 'recent') criteria.createdAt = { $gte: new Date(Date.now() - 7 * 86400000) };
+        if (filter === 'most-clicked') criteria.clicks = { $gt: 0 };
+
+        const direction = filter === 'all' && order === 'asc' ? 1 : -1;
+        const sort = filter === 'most-clicked'
+            ? { clicks: -1, createdAt: -1, _id: -1 }
+            : { createdAt: direction, _id: direction };
+        const query = Link.find(criteria).sort(sort);
+        const pageSize = 10;
+        if (page) query.skip((page - 1) * pageSize).limit(pageSize);
+        const [links, total] = await Promise.all([query, page && Link.countDocuments(criteria)]);
 
         res.status(200).json({
             success: true,
             count: links.length,
+            ...(page && { total, pages: Math.max(1, Math.ceil(total / pageSize)) }),
             data: links
         });
     }

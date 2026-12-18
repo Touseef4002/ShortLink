@@ -41,7 +41,7 @@ export const authAPI = {
 };
 
 export const linksAPI = {
-    getAll: () => api.get('/api/links'),
+    getAll: (params) => api.get('/api/links', { params }),
     getById: (id) => api.get(`/api/links/${id}`),
     create: (data) => api.post('/api/links', data),
     update: (id, data) => api.put(`/api/links/${id}`, data),

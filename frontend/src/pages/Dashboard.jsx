@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -24,8 +24,8 @@ export default function Dashboard() {
     const [selectedLink, setSelectedLink] = useState(null);
     const [formData, setFormData] = useState({ originalUrl: '', customAlias: '', title: '', expiresAt: '' });
     const [searchQuery, setSearchQuery] = useState('');
-    const [filterBy, setFilterBy] = useState('all');
-    const [sortOrder, setSortOrder] = useState('desc');
+    const [params, setParams] = useState({ page: 1, search: '', filter: 'all', order: 'desc' });
+    const { page, filter: filterBy, order: sortOrder } = params;
     const [selectedLinks, setSelectedLinks] = useState([]);
     const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
     const [copySuccess, setCopySuccess] = useState(null);
@@ -49,33 +49,44 @@ export default function Dashboard() {
         queryFn: async () => (await analyticsAPI.getDashboardStats()).data.data,
     });
 
-    const { data: links, isLoading } = useQuery({
-        queryKey: ['links', user._id],
-        queryFn: async () => (await linksAPI.getAll()).data.data,
-    });
+    const changeView = (changes) => {
+        setSelectedLinks([]);
+        setParams(current => ({ ...current, page: 1, ...changes }));
+    };
 
-    const filteredLinks = useMemo(() => {
-        if (!links) return [];
-        let f = [...links];
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            f = f.filter(l => (l.title || '').toLowerCase().includes(q) || l.originalUrl.toLowerCase().includes(q) || l.shortCode.toLowerCase().includes(q));
-        }
-        if (filterBy === 'most-clicked') { f = f.filter(l => l.clicks > 0).sort((a, b) => b.clicks - a.clicks); }
-        else if (filterBy === 'recent') { const d = new Date(); d.setDate(d.getDate() - 7); f = f.filter(l => new Date(l.createdAt) >= d); }
-        if (filterBy === 'all') { f.sort((a, b) => sortOrder === 'desc' ? new Date(b.createdAt) - new Date(a.createdAt) : new Date(a.createdAt) - new Date(b.createdAt)); }
-        return f;
-    }, [links, searchQuery, filterBy, sortOrder]);
+    useEffect(() => {
+        const search = searchQuery.trim();
+        if (search === params.search) return;
+        const timer = setTimeout(() => changeView({ search }), 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery, params.search]);
+
+    const { data: result, isLoading, isError } = useQuery({
+        queryKey: ['links', user._id, params],
+        queryFn: async () => (await linksAPI.getAll(params)).data,
+    });
+    const links = result?.data ?? [];
+    const pages = result?.pages;
+
+    useEffect(() => {
+        if (pages && page > pages) changeView({ page: pages });
+    }, [page, pages]);
+
+    const refreshLinks = () => {
+        setSelectedLinks([]);
+        queryClient.invalidateQueries({ queryKey: ['links', user._id] });
+        queryClient.invalidateQueries({ queryKey: ['dashboardStats', user._id] });
+    };
 
     const createMutation = useMutation({
         mutationFn: (d) => linksAPI.create(d),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['links'] }); queryClient.invalidateQueries({ queryKey: ['dashboardStats'] }); setFormData({ originalUrl: '', customAlias: '', title: '', expiresAt: '' }); setShowCreateForm(false); setFormError(''); },
+        onSuccess: () => { changeView({}); refreshLinks(); setFormData({ originalUrl: '', customAlias: '', title: '', expiresAt: '' }); setShowCreateForm(false); setFormError(''); },
         onError: (e) => setFormError(e.response?.data?.message || 'Failed to create link'),
     });
 
     const deleteMutation = useMutation({
         mutationFn: (id) => linksAPI.delete(id),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['links'] }); queryClient.invalidateQueries({ queryKey: ['dashboardStats'] }); },
+        onSuccess: refreshLinks,
     });
 
     const handleCreate = (e) => {
@@ -88,14 +99,15 @@ export default function Dashboard() {
     const handleCopy = async (url, id) => { try { await navigator.clipboard.writeText(url); setCopySuccess(id); setTimeout(() => setCopySuccess(null), 2000); } catch (e) { console.error(e); } };
 
     const toggleSelect = (id) => setSelectedLinks(p => p.includes(id) ? p.filter(i => i !== id) : [...p, id]);
-    const toggleAll = () => { if (!filteredLinks.length) return; setSelectedLinks(selectedLinks.length === filteredLinks.length ? [] : filteredLinks.map(l => l._id)); };
+    const toggleAll = () => { if (!links.length) return; setSelectedLinks(selectedLinks.length === links.length ? [] : links.map(l => l._id)); };
 
     const handleBulkDelete = async () => {
         if (!selectedLinks.length || !confirm(`Delete ${selectedLinks.length} link(s)?`)) return;
         setBulkDeleteLoading(true);
-        try { await Promise.all(selectedLinks.map(id => linksAPI.delete(id))); queryClient.invalidateQueries({ queryKey: ['links'] }); queryClient.invalidateQueries({ queryKey: ['dashboardStats'] }); setSelectedLinks([]); }
-        catch { alert('Failed to delete selected links.'); }
-        finally { setBulkDeleteLoading(false); }
+        const results = await Promise.allSettled(selectedLinks.map(id => linksAPI.delete(id)));
+        refreshLinks();
+        setBulkDeleteLoading(false);
+        if (results.some(result => result.status === 'rejected')) alert('Some links could not be deleted.');
     };
 
     const handleExport = () => {
@@ -238,49 +250,51 @@ export default function Dashboard() {
                 <div className="mb-4 space-y-2.5">
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted dark:text-dk-muted" />
-                        <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by title, URL or code…" className="input-field !pl-10" />
+                        <input type="text" maxLength={512} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by title, URL or code…" className="input-field !pl-10" />
                         {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted dark:text-dk-muted hover:text-ink dark:hover:text-dk-text transition-colors"><X className="w-4 h-4" /></button>}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Filter className="w-3.5 h-3.5 text-ink-muted dark:text-dk-muted mr-0.5" />
                         {['all', 'most-clicked', 'recent'].map(f => (
-                            <button key={f} onClick={() => setFilterBy(f)} className={`pill ${filterBy === f ? 'pill-active' : ''}`}>
+                            <button key={f} onClick={() => changeView({ filter: f })} className={`pill ${filterBy === f ? 'pill-active' : ''}`}>
                                 {f === 'all' ? 'All' : f === 'most-clicked' ? 'Most Clicked' : 'Recent'}
                             </button>
                         ))}
                         {filterBy === 'all' && (
                             <>
                                 <span className="w-px h-4 bg-ln dark:bg-dk-ln mx-1" />
-                                <button onClick={() => setSortOrder(s => s === 'desc' ? 'asc' : 'desc')} className="pill">
+                                <button onClick={() => changeView({ order: sortOrder === 'desc' ? 'asc' : 'desc' })} className="pill">
                                     {sortOrder === 'desc' ? <><SortDesc className="w-3 h-3" />Newest</> : <><SortAsc className="w-3 h-3" />Oldest</>}
                                 </button>
                             </>
                         )}
                     </div>
-                    {searchQuery && <p className="text-xs text-ink-muted dark:text-dk-muted">{filteredLinks.length} result{filteredLinks.length !== 1 ? 's' : ''}</p>}
+                    {params.search && result && <p className="text-xs text-ink-muted dark:text-dk-muted">{result.total} result{result.total !== 1 ? 's' : ''}</p>}
                 </div>
 
                 {/* Select All */}
-                {filteredLinks.length > 0 && (
+                {links.length > 0 && (
                     <button onClick={toggleAll} className="mb-3 flex items-center gap-1.5 text-xs text-ink-secondary dark:text-dk-secondary hover:text-ink dark:hover:text-dk-text transition-colors">
-                        {selectedLinks.length === filteredLinks.length && filteredLinks.length > 0 ? <CheckSquare className="w-3.5 h-3.5 text-accent" /> : <Square className="w-3.5 h-3.5" />}
-                        {selectedLinks.length === filteredLinks.length && filteredLinks.length > 0 ? 'Deselect All' : 'Select All'}
+                        {selectedLinks.length === links.length && links.length > 0 ? <CheckSquare className="w-3.5 h-3.5 text-accent" /> : <Square className="w-3.5 h-3.5" />}
+                        {selectedLinks.length === links.length && links.length > 0 ? 'Deselect page' : 'Select page'}
                     </button>
                 )}
 
                 {/* Links */}
                 {isLoading ? (
                     <div className="flex items-center justify-center py-20"><Loader className="w-5 h-5 text-ink-muted dark:text-dk-muted animate-spin" /></div>
-                ) : filteredLinks.length === 0 ? (
+                ) : isError ? (
+                    <p role="alert">Couldn’t load links. Please try again.</p>
+                ) : links.length === 0 ? (
                     <div className="text-center py-20">
                         <div className="w-14 h-14 bg-pg-elevated dark:bg-dk-elevated rounded-full flex items-center justify-center mx-auto mb-3"><Link2 className="w-6 h-6 text-ink-muted dark:text-dk-muted" /></div>
                         <h3 className="font-display text-lg italic text-ink dark:text-dk-text mb-1">{searchQuery || filterBy !== 'all' ? 'No links found' : 'No links yet'}</h3>
                         <p className="text-sm text-ink-secondary dark:text-dk-secondary mb-4">{searchQuery || filterBy !== 'all' ? 'Try adjusting your search or filters' : 'Create your first short link'}</p>
-                        {(searchQuery || filterBy !== 'all') && <button onClick={() => { setSearchQuery(''); setFilterBy('all'); }} className="btn-secondary text-xs">Clear Filters</button>}
+                        {(searchQuery || filterBy !== 'all') && <button onClick={() => { setSearchQuery(''); changeView({ search: '', filter: 'all' }); }} className="btn-secondary text-xs">Clear Filters</button>}
                     </div>
                 ) : (
                     <div className="space-y-2.5">
-                        {filteredLinks.map(link => {
+                        {links.map(link => {
                             const exp = link.expiresAt ? getExpirationStatus(link.expiresAt) : null;
                             const isExpired = exp?.status === 'expired';
                             return (
@@ -322,6 +336,13 @@ export default function Dashboard() {
                             );
                         })}
                     </div>
+                )}
+                {pages > 1 && (
+                    <nav aria-label="Link pages" className="mt-5 flex items-center justify-between gap-2 text-sm">
+                        <button className="btn-secondary disabled:opacity-50" disabled={page === 1} onClick={() => changeView({ page: page - 1 })}>Previous</button>
+                        <span aria-live="polite">Page {page} of {pages}</span>
+                        <button className="btn-secondary disabled:opacity-50" disabled={page >= pages} onClick={() => changeView({ page: page + 1 })}>Next</button>
+                    </nav>
                 )}
             </div>
 

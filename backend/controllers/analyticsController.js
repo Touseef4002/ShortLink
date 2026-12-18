@@ -106,20 +106,20 @@ const getDashboardStats = async (req, res) => {
     try{
         const userId = req.user._id;
 
-        //get all user's links
-        const userLinks = await Link.find({userId});
-
-        const totalLinks = userLinks.length;
-
-        const totalClicks = userLinks.reduce((sum, link) => sum + link.clicks, 0);
-        
-        const mostPopularLink = userLinks.length > 0 
-            ? userLinks.reduce((max, link) => (link.clicks > max.clicks ? link : max), userLinks[0])
-            : null;
-
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-        const recentLinksCount = userLinks.filter(link => new Date(link.createdAt) >= sevenDaysAgo).length;
+        const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+        const [totals, mostPopularLink] = await Promise.all([
+            Link.aggregate([
+                { $match: { userId } },
+                { $group: {
+                    _id: null,
+                    totalLinks: { $sum: 1 },
+                    totalClicks: { $sum: '$clicks' },
+                    recentLinksCount: { $sum: { $cond: [{ $gte: ['$createdAt', sevenDaysAgo] }, 1, 0] } }
+                } }
+            ]),
+            Link.findOne({ userId }).sort({ clicks: -1, _id: 1 })
+        ]);
+        const { totalLinks = 0, totalClicks = 0, recentLinksCount = 0 } = totals[0] || {};
 
         res.status(200).json({
             success: true,

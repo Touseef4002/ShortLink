@@ -35,6 +35,13 @@ const schemas = {
         })
     }),
 
+    listLinks: Joi.object({
+        page: Joi.number().integer().min(1).max(10000000),
+        search: Joi.string().trim().max(512).allow(''),
+        filter: Joi.string().valid('all', 'most-clicked', 'recent').default('all'),
+        order: Joi.string().valid('asc', 'desc').default('desc')
+    }),
+
     //create link
     createLink: Joi.object({
         originalUrl: Joi.string()
