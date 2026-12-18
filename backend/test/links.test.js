@@ -1,10 +1,11 @@
 const { before, after, test } = require('node:test');
+const { once } = require('node:events');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Link = require('../models/Link');
 const Analytics = require('../models/Analytics');
 const { getAnalyticsSummary } = require('../controllers/analyticsController');
-const { createLink, redirectLink } = require('../controllers/linkController');
+const { redirectLink } = require('../controllers/linkController');
 
 const user = { _id: new mongoose.Types.ObjectId() };
 
@@ -19,17 +20,41 @@ after(async () => {
     await mongoose.disconnect();
 });
 
-test('generated links omit the unique alias field', async () => {
-    const body = { originalUrl: 'https://example.com' };
-    const res = {
-        status(code) { this.statusCode = code; return this; },
-        json() {}
-    };
-    for (let i = 0; i < 2; i++) {
-        await createLink({ body, user }, res);
-        assert.equal(res.statusCode, 201);
+test('registered users can create and follow generated and custom links', async (t) => {
+    process.env.NODE_ENV = 'test';
+    process.env.JWT_SECRET = 'local-test-only';
+    const app = require('../server');
+    const server = app.listen(0, '127.0.0.1');
+    t.after(() => server.close());
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    process.env.BASE_URL = base;
+    const headers = { 'Content-Type': 'application/json' };
+    const signup = await fetch(base + '/api/auth/register', {
+        method: 'POST', headers,
+        body: JSON.stringify({ name: 'Test User', email: 'test@example.com', password: 'test-password' })
+    });
+    assert.equal(signup.status, 201);
+    const { data: account } = await signup.json();
+    headers.Authorization = `Bearer ${account.token}`;
+
+    const aliases = [undefined, undefined, 'Ab_', 'long-alias-123456789'];
+    for (const [index, customAlias] of aliases.entries()) {
+        const originalUrl = `https://example.com/${index}`;
+        const created = await fetch(base + '/api/links', {
+            method: 'POST', headers, body: JSON.stringify({ originalUrl, customAlias })
+        });
+        assert.equal(created.status, 201);
+        const { data } = await created.json();
+        assert.equal(data.customAlias, customAlias);
+        if (customAlias) assert.equal(data.shortCode, customAlias);
+        const redirect = await fetch(data.shortUrl, { redirect: 'manual' });
+        assert.equal(redirect.status, 302);
+        assert.equal(redirect.headers.get('location'), originalUrl);
     }
-    assert.equal(await Link.countDocuments({ userId: user._id, customAlias: { $exists: false } }), 2);
+    assert.equal(await Link.countDocuments({ userId: account._id, customAlias: { $exists: false } }), 2);
+    const missing = await fetch(base + '/missing-link', { redirect: 'manual' });
+    assert.equal(missing.status, 404);
 });
 
 test('concurrent redirects each count one click', async (t) => {

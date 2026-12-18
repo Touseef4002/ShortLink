@@ -11,7 +11,6 @@ const app = express();
 
 app.set('trust proxy', 1);
 
-connectDB();
 
 app.use(helmet({
     contentSecurityPolicy: {
@@ -131,21 +130,26 @@ app.use((err, req, res, next) => {
     });
 });
 
-const PORT = process.env.PORT || 5000;
+module.exports = app;
 
-app.listen(PORT, () => {
-    logger.info('Server started', {
-        port: PORT,
-        environment: process.env.NODE_ENV || 'development',
-        frontend: process.env.FRONTEND_URL || 'http://localhost:5173'
+if (require.main === module) {
+    connectDB();
+    const PORT = process.env.PORT || 5000;
+
+    app.listen(PORT, () => {
+        logger.info('Server started', {
+            port: PORT,
+            environment: process.env.NODE_ENV || 'development',
+            frontend: process.env.FRONTEND_URL || 'http://localhost:5173'
+        });
+
+        console.log('');
+        console.log('🚀 ================================');
+        console.log(`🚀 Server running on port ${PORT}`);
+        console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
+        console.log(`🔗 API: http://localhost:${PORT}/api`);
+        console.log(`💻 Frontend: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);
+        console.log('🚀 ================================');
+        console.log('');
     });
-
-    console.log('');
-    console.log('🚀 ================================');
-    console.log(`🚀 Server running on port ${PORT}`);
-    console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`🔗 API: http://localhost:${PORT}/api`);
-    console.log(`💻 Frontend: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);
-    console.log('🚀 ================================');
-    console.log('');
-});
+}
