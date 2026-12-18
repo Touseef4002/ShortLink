@@ -27,12 +27,6 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
-    emailVerificationToken: {
-        type: String
-    },
-    emailVerificationTokenExpires: {
-        type: Date
-    },
     passwordResetToken: {
         type: String
     },
@@ -64,20 +58,6 @@ userSchema.methods.comparePassword = async function(userPass) {
     catch(error){
         throw new Error("Password comparison failed");
     }
-}
-
-//generate email verification token
-userSchema.methods.generateEmailVerificationToken = function() {
-    const verificationToken = crypto.randomBytes(32).toString('hex');
-
-    this.emailVerificationToken = crypto
-        .createHash('sha256')
-        .update(verificationToken)
-        .digest('hex');
-
-    this.emailVerificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-
-    return verificationToken;
 }
 
 userSchema.methods.generatePasswordResetToken = function() {

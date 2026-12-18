@@ -5,7 +5,6 @@ import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import VerifyEmail from './pages/VerifyEmail';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 
@@ -61,8 +60,7 @@ function AppRoutes() {
         }
       />
 
-      {/* Email Verification & Password Reset Routes */}
-      <Route path="/verify-email/:token" element={<VerifyEmail />} />
+      {/* Password reset */}
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
 

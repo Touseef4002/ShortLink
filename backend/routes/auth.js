@@ -1,5 +1,5 @@
 const express = require('express');
-const { register, login, getMe, verifyEmail, resendVerificationEmail, forgotPassword, resetPassword } = require('../controllers/authController');
+const { register, login, getMe, forgotPassword, resetPassword } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const { validate } = require('../utils/validation');
 const router = express.Router();
@@ -8,10 +8,6 @@ const router = express.Router();
 router.post('/register', validate('register'), register);
 router.post('/login', validate('login'), login);
 router.get('/me', protect, getMe);
-
-//email verification routes
-// router.get('/verify-email/:token', verifyEmail);
-// router.post('/resend-verification', resendVerificationEmail);
 
 //password reset routes
 router.post('/forgot-password', forgotPassword);

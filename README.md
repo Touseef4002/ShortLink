@@ -31,7 +31,6 @@ A modern, full-stack URL shortener built with the MERN stack. Create short, shar
 - **React Router v7** - Routing
 - **React Query v5** - Data fetching and caching
 - **Recharts** - Analytics charts
-- **GSAP** - Animations
 
 ### Backend
 - **Node.js** - Runtime

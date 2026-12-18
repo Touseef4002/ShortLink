@@ -85,73 +85,6 @@ const getMe = async (req, res) => {
     }
 }
 
-const verifyEmail = async (req, res) => {
-    try {
-        const { token } = req.params;
-
-        const hashedToken = crypto
-            .createHash('sha256')
-            .update(token)
-            .digest('hex');
-
-        const user = await User.findOne({
-            emailVerificationToken: hashedToken,
-            emailVerificationTokenExpires: { $gt: Date.now() }
-        });
-
-        if (!user) {
-            return res.status(400).json({
-                success: false,
-                message: 'Invalid or expired verification token'
-            });
-        }
-
-        user.isEmailVerified = true;
-        user.emailVerificationToken = undefined;
-        user.emailVerificationTokenExpires = undefined;
-        await user.save();
-
-        res.status(200).json({
-            success: true,
-            message: 'Email verified successfully'
-        });
-    }
-    catch (error) {
-        console.error('Email Verification Error', error);
-        res.status(500).json({ success: false, message: 'Server error during email verification' });
-    }
-}
-
-//resend verification email
-const resendVerificationEmail = async (req, res) => {
-    try {
-        const { email } = req.body;
-
-        const user = await User.findOne({ email });
-
-        if (!user || user.isEmailVerified) {
-            return res.status(200).json({
-                success: true,
-                message: 'If that email exists and is unverified, a verification email has been sent.'
-            });
-        }
-
-        const verificationToken = user.generateEmailVerificationToken();
-        await user.save({ validateBeforeSave: false });
-
-        await sendVerificationEmail(email, verificationToken, user.name);
-
-        res.status(200).json({
-            success: true,
-            message: 'If that email exists and is unverified, a verification email has been sent.'
-        });
-    }
-    catch (error) {
-        console.error('Resend Verification Email Error', error);
-        res.status(500).json({ success: false, message: 'Server error during resending verification email' });
-    }
-}
-
 // Request password reset
 const forgotPassword = async (req, res) => {
     try {
@@ -234,8 +167,6 @@ module.exports = {
     register,
     login,
     getMe,
-    verifyEmail,
-    resendVerificationEmail,
     forgotPassword,
     resetPassword
 }
